@@ -9,6 +9,7 @@ public import Cache.Cli
 import Cache.Requests
 import Cache.Upload
 import Cache.Query
+import Cache.Lake
 import Cache.Warning
 
 public section
@@ -68,6 +69,14 @@ Options:
                      exclusive with --scope; always prints a security notice.
   --unsafe-window=N  Number of cached fork commits --unsafe will try (default
                      1). Implies --unsafe.
+  --lake             (get, get!, put) Transfer mathlib and its dependencies in the
+                     format of Lake's cache, for the mathlib commit of --scope
+                     (default: the revision of mathlib that lake-manifest.json
+                     pins, else HEAD). `get --lake` downloads into Lake's cache and
+                     takes no ARGS; `get! --lake` downloads again what Lake's
+                     cache holds. `put --lake` needs --staging-dir= and is
+                     internal to mathlib CI. Accepts only --scope= and
+                     --staging-dir=.
 
 * Linked files refer to local cache files with corresponding Lean sources
 * Commands that end with '!' do not skip files: use them manually when a
@@ -96,6 +105,10 @@ Valid arguments are:
 * MATHLIB_CACHE_GET_URL   Download from this single URL as a flat namespace.
                           Allows third parties to use their own cache endpoint.
                           An empty value means unset.
+* MATHLIB_CACHE_LAKE      `1` or `true` selects --lake for get, get! and put.
+* MATHLIB_LAKE_CACHE_GET_URL
+                          The download root of --lake (default:
+                          https://lakecache.mathlib.org).
 * MATHLIB_CACHE_PARALLEL_MAX
                           Number of simultaneous curl transfers (default: 50).
                           Keep it well below the open-file limit (`ulimit -n`).
@@ -122,6 +135,11 @@ def main (args : List String) : IO Unit := do
       IO.eprintln s!"Unknown option '{opt}'"
       IO.eprintln help
       Process.exit 1
+
+  -- Lake's cache needs neither the options below nor the hash memo, so it dispatches here.
+  if ← LakeCache.selected (args.headD "") options then
+    LakeCache.main args options
+    return
 
   if ← getEnvFlag "MATHLIB_CACHE_DEBUG_USE_LEGACY" (ifUnset := false) then
     IO.eprintln "Warning: MATHLIB_CACHE_DEBUG_USE_LEGACY is retired; \
